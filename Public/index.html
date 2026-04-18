@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vapor App</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 20px; }
+        pre { background: #f4f4f4; padding: 12px; border-radius: 4px; overflow-x: auto; }
+        button { padding: 8px 16px; margin: 4px; cursor: pointer; }
+        input { padding: 8px; width: 300px; }
+        #log { white-space: pre-wrap; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <h1>Vapor App</h1>
+
+    <h2>Health Check</h2>
+    <button onclick="checkHealth()">Check /api/health</button>
+    <pre id="health-result">—</pre>
+
+    <h2>WebSocket Echo</h2>
+    <div>
+        <button onclick="connectWS()">Connect</button>
+        <button onclick="disconnectWS()">Disconnect</button>
+    </div>
+    <div style="margin-top: 8px;">
+        <input id="ws-input" placeholder="Type a message…" onkeydown="if(event.key==='Enter')sendWS()">
+        <button onclick="sendWS()">Send</button>
+    </div>
+    <pre id="log">—</pre>
+
+    <script>
+        let ws = null;
+
+        async function checkHealth() {
+            const el = document.getElementById('health-result');
+            try {
+                const res = await fetch('/api/health');
+                el.textContent = JSON.stringify(await res.json(), null, 2);
+            } catch (e) {
+                el.textContent = 'Error: ' + e.message;
+            }
+        }
+
+        function log(msg) {
+            const el = document.getElementById('log');
+            el.textContent += '\n' + msg;
+        }
+
+        function connectWS() {
+            if (ws) { log('Already connected'); return; }
+            const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(proto + '//' + location.host + '/ws/echo');
+            ws.onopen = () => log('Connected');
+            ws.onmessage = (e) => log('Received: ' + e.data);
+            ws.onclose = () => { log('Disconnected'); ws = null; };
+            ws.onerror = (e) => log('Error: ' + e.message);
+        }
+
+        function disconnectWS() {
+            if (ws) ws.close();
+        }
+
+        function sendWS() {
+            const input = document.getElementById('ws-input');
+            if (!ws) { log('Not connected'); return; }
+            ws.send(input.value);
+            log('Sent: ' + input.value);
+            input.value = '';
+        }
+    </script>
+</body>
+</html>

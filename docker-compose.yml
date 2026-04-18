@@ -1,0 +1,49 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_HOST: db
+      DATABASE_NAME: vapor_db
+      DATABASE_USERNAME: vapor
+      DATABASE_PASSWORD: vapor_password
+      JWT_SECRET: dev-jwt-secret-change-in-production
+      LOG_LEVEL: debug
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["serve", "--env", "production", "--hostname", "0.0.0.0", "--port", "8080"]
+
+  migrate:
+    build: .
+    environment:
+      DATABASE_HOST: db
+      DATABASE_NAME: vapor_db
+      DATABASE_USERNAME: vapor
+      DATABASE_PASSWORD: vapor_password
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["migrate", "--yes"]
+    deploy:
+      replicas: 0
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: vapor_db
+      POSTGRES_USER: vapor
+      POSTGRES_PASSWORD: vapor_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vapor -d vapor_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
