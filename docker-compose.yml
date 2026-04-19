@@ -9,10 +9,28 @@ services:
       DATABASE_USERNAME: vapor
       DATABASE_PASSWORD: vapor_password
       JWT_SECRET: dev-jwt-secret-change-in-production
+      REDIS_URL: redis://redis:6379
+      CORS_ALLOWED_ORIGINS: http://localhost:8080
+      ATTACHMENT_DIR: /app/var/attachments
+      MAIL_OUTBOX_DIR: /app/var/mail
+      MAIL_DELIVERY: file
       LOG_LEVEL: debug
+      SWIFT_BACKTRACE: "enable=yes,cache=no,interactive=no,color=no"
+      AUTH_RATE_LIMIT_PER_MINUTE: "1000"
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - attachments_data:/app/var/attachments
+      - mail_data:/app/var/mail
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
     command: ["serve", "--env", "production", "--hostname", "0.0.0.0", "--port", "8080"]
 
   migrate:
@@ -45,5 +63,20 @@ services:
       timeout: 5s
       retries: 5
 
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
 volumes:
   postgres_data:
+  redis_data:
+  attachments_data:
+  mail_data:

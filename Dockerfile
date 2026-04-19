@@ -8,7 +8,8 @@ RUN apt-get update && apt-get install -y libjemalloc-dev && rm -rf /var/lib/apt/
 WORKDIR /build
 
 # Resolve dependencies first (cache layer)
-COPY Package.swift Package.resolved ./
+COPY Package.swift ./
+COPY Package.resolved* ./
 RUN swift package resolve
 
 # Copy source and build
@@ -18,8 +19,7 @@ RUN swift build -c release --static-swift-stdlib \
 
 WORKDIR /staging
 RUN cp "$(swift build --package-path /build -c release --show-bin-path)/App" ./ \
-    && cp -r /build/Public ./Public 2>/dev/null || true \
-    && cp -r /build/Resources ./Resources 2>/dev/null || true
+    && cp -r /build/Public ./Public 2>/dev/null || true
 
 # ================================
 # Run stage
@@ -28,13 +28,15 @@ FROM ubuntu:noble
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y \
-        libjemalloc2 ca-certificates tzdata \
+        libjemalloc2 ca-certificates tzdata curl \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --user-group --create-home --system --skel /dev/null --home-dir /app vapor
 
 WORKDIR /app
 COPY --from=build --chown=vapor:vapor /staging /app
+RUN mkdir -p /app/var/attachments /app/var/mail \
+    && chown -R vapor:vapor /app/var
 
 USER vapor:vapor
 EXPOSE 8080

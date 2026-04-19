@@ -1,53 +1,78 @@
 import Fluent
+import Foundation
+import SQLKit
 import Vapor
 
-final class User: Model, Content, @unchecked Sendable {
-    static let schema = "users"
+final class User: Model, @unchecked Sendable {
+  static let schema = "users"
 
-    @ID(key: .id)
-    var id: UUID?
+  @ID(key: .id)
+  var id: UUID?
 
-    @Field(key: "name")
-    var name: String
+  @Field(key: "email")
+  var email: String
 
-    @Field(key: "email")
-    var email: String
+  @Field(key: "email_key")
+  var emailKey: String
 
-    @Field(key: "password_hash")
-    var passwordHash: String
+  @Field(key: "username")
+  var username: String
 
-    @Timestamp(key: "created_at", on: .create)
-    var createdAt: Date?
+  @Field(key: "username_key")
+  var usernameKey: String
 
-    @Timestamp(key: "updated_at", on: .update)
-    var updatedAt: Date?
+  @Field(key: "password_digest")
+  var passwordDigest: String
 
-    init() {}
+  @Field(key: "created_at")
+  var createdAt: Date
 
-    init(id: UUID? = nil, name: String, email: String, passwordHash: String) {
-        self.id = id
-        self.name = name
-        self.email = email
-        self.passwordHash = passwordHash
-    }
-}
+  @OptionalField(key: "deleted_at")
+  var deletedAt: Date?
 
-// MARK: - Migration
+  init() {}
 
-struct CreateUser: AsyncMigration {
+  init(
+    id: UUID? = nil,
+    email: String,
+    username: String,
+    passwordDigest: String,
+    createdAt: Date = Date(),
+    deletedAt: Date? = nil
+  ) {
+    self.id = id
+    self.email = email
+    self.emailKey = NormalizedIdentity.email(email)
+    self.username = username
+    self.usernameKey = NormalizedIdentity.usernameKey(username)
+    self.passwordDigest = passwordDigest
+    self.createdAt = createdAt
+    self.deletedAt = deletedAt
+  }
+
+  struct CreateUser: AsyncMigration {
     func prepare(on database: Database) async throws {
-        try await database.schema("users")
-            .id()
-            .field("name", .string, .required)
-            .field("email", .string, .required)
-            .field("password_hash", .string, .required)
-            .field("created_at", .datetime)
-            .field("updated_at", .datetime)
-            .unique(on: "email")
-            .create()
+      try await database.schema(User.schema)
+        .id()
+        .field("email", .string, .required)
+        .field("email_key", .string, .required)
+        .field("username", .string, .required)
+        .field("username_key", .string, .required)
+        .field("password_digest", .string, .required)
+        .field("created_at", .datetime, .required)
+        .field("deleted_at", .datetime)
+        .unique(on: "email_key")
+        .unique(on: "username_key")
+        .ignoreExisting()
+        .create()
     }
 
     func revert(on database: Database) async throws {
-        try await database.schema("users").delete()
+      try await database.schema(User.schema).delete()
     }
+  }
+}
+
+extension User {
+  var isActive: Bool { deletedAt == nil }
 }

@@ -1,74 +1,339 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vapor App</title>
-    <style>
-        body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 20px; }
-        pre { background: #f4f4f4; padding: 12px; border-radius: 4px; overflow-x: auto; }
-        button { padding: 8px 16px; margin: 4px; cursor: pointer; }
-        input { padding: 8px; width: 300px; }
-        #log { white-space: pre-wrap; font-size: 14px; }
-    </style>
-</head>
-<body>
-    <h1>Vapor App</h1>
+  <head>
+    <meta charset="utf-8" />
+    <title>Chat</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main id="app-root" data-testid="app-root">
+      <section id="auth-view" data-testid="auth-view" hidden>
+        <div class="auth-tabs">
+          <button type="button" data-testid="auth-tab-sign-in" data-view="sign-in">Sign in</button>
+          <button type="button" data-testid="auth-tab-register" data-view="register">Register</button>
+          <button type="button" data-testid="auth-tab-forgot" data-view="forgot">Forgot password</button>
+        </div>
 
-    <h2>Health Check</h2>
-    <button onclick="checkHealth()">Check /api/health</button>
-    <pre id="health-result">—</pre>
+        <form id="sign-in-form" data-testid="sign-in-form">
+          <label>Email<input type="email" data-testid="sign-in-email" required /></label>
+          <label>Password<input type="password" data-testid="sign-in-password" required /></label>
+          <label class="inline">
+            <input type="checkbox" data-testid="sign-in-persistent" />
+            Keep me signed in
+          </label>
+          <button type="submit" data-testid="sign-in-submit">Sign in</button>
+          <p class="error" data-testid="sign-in-error" hidden></p>
+        </form>
 
-    <h2>WebSocket Echo</h2>
-    <div>
-        <button onclick="connectWS()">Connect</button>
-        <button onclick="disconnectWS()">Disconnect</button>
-    </div>
-    <div style="margin-top: 8px;">
-        <input id="ws-input" placeholder="Type a message…" onkeydown="if(event.key==='Enter')sendWS()">
-        <button onclick="sendWS()">Send</button>
-    </div>
-    <pre id="log">—</pre>
+        <form id="register-form" data-testid="register-form" hidden>
+          <label>Email<input type="email" data-testid="register-email" required /></label>
+          <label>Username<input type="text" data-testid="register-username" required /></label>
+          <label>Password<input type="password" data-testid="register-password" required /></label>
+          <button type="submit" data-testid="register-submit">Register</button>
+          <p class="error" data-testid="register-error" hidden></p>
+        </form>
 
-    <script>
-        let ws = null;
+        <form id="forgot-form" data-testid="forgot-form" hidden>
+          <label>Email<input type="email" data-testid="forgot-email" required /></label>
+          <button type="submit" data-testid="forgot-submit">Send reset link</button>
+          <p class="info" data-testid="forgot-info" hidden></p>
+          <p class="error" data-testid="forgot-error" hidden></p>
+        </form>
+      </section>
 
-        async function checkHealth() {
-            const el = document.getElementById('health-result');
-            try {
-                const res = await fetch('/api/health');
-                el.textContent = JSON.stringify(await res.json(), null, 2);
-            } catch (e) {
-                el.textContent = 'Error: ' + e.message;
-            }
-        }
+      <section id="app-shell" data-testid="app-shell" hidden>
+        <header class="app-nav">
+          <span class="app-title">Chat</span>
+          <span data-testid="nav-username"></span>
+          <span class="presence" data-testid="nav-presence" title="Your presence"></span>
+          <button type="button" data-testid="nav-account">Account</button>
+          <button type="button" data-testid="nav-sign-out">Sign out</button>
+        </header>
 
-        function log(msg) {
-            const el = document.getElementById('log');
-            el.textContent += '\n' + msg;
-        }
+        <div class="app-body">
+          <aside class="side-pane">
+            <nav class="side-tabs">
+              <button type="button" data-testid="side-tab-rooms" data-tab="rooms" class="active">Rooms</button>
+              <button type="button" data-testid="side-tab-dialogs" data-tab="dialogs">DMs</button>
+              <button type="button" data-testid="side-tab-friends" data-tab="friends">Friends</button>
+              <button type="button" data-testid="side-tab-invites" data-tab="invites">Invites</button>
+            </nav>
 
-        function connectWS() {
-            if (ws) { log('Already connected'); return; }
-            const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-            ws = new WebSocket(proto + '//' + location.host + '/ws/echo');
-            ws.onopen = () => log('Connected');
-            ws.onmessage = (e) => log('Received: ' + e.data);
-            ws.onclose = () => { log('Disconnected'); ws = null; };
-            ws.onerror = (e) => log('Error: ' + e.message);
-        }
+            <section data-testid="rooms-tab" class="side-tab-pane">
+              <form id="rooms-search-form" data-testid="rooms-search-form">
+                <input
+                  type="search"
+                  data-testid="rooms-search-input"
+                  placeholder="Search public rooms…"
+                />
+              </form>
+              <form id="create-room-form" data-testid="create-room-form">
+                <input
+                  type="text"
+                  data-testid="create-room-name"
+                  placeholder="Room name"
+                  required
+                />
+                <select data-testid="create-room-visibility">
+                  <option value="public">Public</option>
+                  <option value="private">Private</option>
+                </select>
+                <button type="submit" data-testid="create-room-submit">Create</button>
+              </form>
+              <ul id="rooms-list" data-testid="rooms-list">
+                <li class="empty">No rooms yet</li>
+              </ul>
+            </section>
 
-        function disconnectWS() {
-            if (ws) ws.close();
-        }
+            <section data-testid="dialogs-tab" class="side-tab-pane" hidden>
+              <form id="open-dialog-form" data-testid="open-dialog-form">
+                <input
+                  type="text"
+                  data-testid="open-dialog-username"
+                  placeholder="Open DM with username…"
+                />
+                <button type="submit" data-testid="open-dialog-submit">Open</button>
+                <p class="error" data-testid="open-dialog-error" hidden></p>
+              </form>
+              <ul id="dialogs-list" data-testid="dialogs-list">
+                <li class="empty">No dialogs yet</li>
+              </ul>
+            </section>
 
-        function sendWS() {
-            const input = document.getElementById('ws-input');
-            if (!ws) { log('Not connected'); return; }
-            ws.send(input.value);
-            log('Sent: ' + input.value);
-            input.value = '';
-        }
-    </script>
-</body>
+            <section data-testid="friends-tab" class="side-tab-pane" hidden>
+              <form id="add-friend-form" data-testid="add-friend-form">
+                <input
+                  type="text"
+                  data-testid="add-friend-username"
+                  placeholder="Send request to username…"
+                />
+                <input
+                  type="text"
+                  data-testid="add-friend-note"
+                  placeholder="Optional note"
+                />
+                <button type="submit" data-testid="add-friend-submit">Add friend</button>
+                <p class="error" data-testid="add-friend-error" hidden></p>
+              </form>
+              <h4>Incoming requests</h4>
+              <ul id="friend-incoming-list" data-testid="friend-incoming-list">
+                <li class="empty">No incoming requests</li>
+              </ul>
+              <h4>Outgoing requests</h4>
+              <ul id="friend-outgoing-list" data-testid="friend-outgoing-list">
+                <li class="empty">No outgoing requests</li>
+              </ul>
+              <h4>Friends</h4>
+              <ul id="friends-list" data-testid="friends-list">
+                <li class="empty">No friends yet</li>
+              </ul>
+              <h4>Banned users</h4>
+              <ul id="user-bans-list" data-testid="user-bans-list">
+                <li class="empty">No bans</li>
+              </ul>
+            </section>
+
+            <section data-testid="invites-tab" class="side-tab-pane" hidden>
+              <h4>Room invitations</h4>
+              <ul id="invitations-list" data-testid="invitations-list">
+                <li class="empty">No invitations</li>
+              </ul>
+            </section>
+          </aside>
+
+          <section class="room-pane">
+            <header class="room-header">
+              <h3 data-testid="room-title">Select a conversation</h3>
+              <div class="room-actions" data-testid="room-actions">
+                <button type="button" data-testid="room-action-members">Members</button>
+                <button type="button" data-testid="room-action-invite" hidden>Invite</button>
+                <button type="button" data-testid="room-action-edit" hidden>Edit</button>
+                <button type="button" data-testid="room-action-bans" hidden>Bans</button>
+                <button type="button" data-testid="room-action-leave" hidden>Leave</button>
+                <button type="button" data-testid="room-action-delete" hidden>Delete</button>
+              </div>
+            </header>
+            <aside class="members-panel" data-testid="members-panel" hidden>
+              <h4>Members</h4>
+              <ul id="members-list" data-testid="members-list"></ul>
+              <h4 data-testid="bans-heading" hidden>Banned</h4>
+              <ul id="room-bans-list" data-testid="room-bans-list" hidden></ul>
+            </aside>
+            <div
+              id="message-list"
+              class="message-list"
+              data-testid="message-list"
+            ></div>
+            <div class="reply-banner" data-testid="reply-banner" hidden>
+              <span data-testid="reply-banner-text"></span>
+              <button type="button" data-testid="reply-banner-cancel">✕</button>
+            </div>
+            <form id="composer-form" data-testid="composer-form">
+              <textarea
+                data-testid="composer-input"
+                placeholder="Type a message… (Shift+Enter for newline)"
+                rows="2"
+              ></textarea>
+              <div class="composer-controls">
+                <label class="composer-attach">
+                  <input
+                    type="file"
+                    data-testid="composer-attach-input"
+                    hidden
+                    multiple
+                  />
+                  <span data-testid="composer-attach-button" class="link-button">📎 Attach</span>
+                </label>
+                <button
+                  type="button"
+                  data-testid="composer-emoji-button"
+                  title="Insert emoji"
+                >
+                  😊
+                </button>
+                <div
+                  class="emoji-picker"
+                  data-testid="emoji-picker"
+                  hidden
+                ></div>
+                <span class="composer-attachments" data-testid="composer-attachments"></span>
+                <button type="submit" data-testid="composer-submit">Send</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      </section>
+
+      <div
+        id="account-modal"
+        class="modal"
+        data-testid="account-modal"
+        hidden
+      >
+        <div class="modal-content">
+          <header>
+            <h3>Account</h3>
+            <button type="button" data-testid="account-close">✕</button>
+          </header>
+
+          <section>
+            <h4>Change password</h4>
+            <form
+              id="change-password-form"
+              data-testid="change-password-form"
+            >
+              <label>Current password
+                <input
+                  type="password"
+                  data-testid="change-password-current"
+                  required
+                />
+              </label>
+              <label>New password
+                <input
+                  type="password"
+                  data-testid="change-password-new"
+                  required
+                />
+              </label>
+              <button type="submit" data-testid="change-password-submit">
+                Change password
+              </button>
+              <p class="error" data-testid="change-password-error" hidden></p>
+              <p class="info" data-testid="change-password-info" hidden></p>
+            </form>
+          </section>
+
+          <section>
+            <h4>Active sessions</h4>
+            <ul id="sessions-list" data-testid="sessions-list">
+              <li class="empty">Loading…</li>
+            </ul>
+          </section>
+
+          <section>
+            <h4>Delete account</h4>
+            <form
+              id="delete-account-form"
+              data-testid="delete-account-form"
+            >
+              <label>Password
+                <input
+                  type="password"
+                  data-testid="delete-account-password"
+                  required
+                />
+              </label>
+              <button
+                type="submit"
+                data-testid="delete-account-submit"
+                class="danger"
+              >
+                Permanently delete account
+              </button>
+              <p class="error" data-testid="delete-account-error" hidden></p>
+            </form>
+          </section>
+        </div>
+      </div>
+
+      <div
+        id="edit-room-modal"
+        class="modal"
+        data-testid="edit-room-modal"
+        hidden
+      >
+        <div class="modal-content">
+          <header>
+            <h3>Edit room</h3>
+            <button type="button" data-testid="edit-room-close">✕</button>
+          </header>
+          <form id="edit-room-form" data-testid="edit-room-form">
+            <label>Name
+              <input
+                type="text"
+                data-testid="edit-room-name"
+                required
+              />
+            </label>
+            <label>Description
+              <textarea data-testid="edit-room-description"></textarea>
+            </label>
+            <label>Visibility
+              <select data-testid="edit-room-visibility">
+                <option value="public">Public</option>
+                <option value="private">Private</option>
+              </select>
+            </label>
+            <button type="submit" data-testid="edit-room-submit">Save</button>
+            <p class="error" data-testid="edit-room-error" hidden></p>
+          </form>
+        </div>
+      </div>
+
+      <div
+        id="invite-modal"
+        class="modal"
+        data-testid="invite-modal"
+        hidden
+      >
+        <div class="modal-content">
+          <header>
+            <h3>Invite to room</h3>
+            <button type="button" data-testid="invite-close">✕</button>
+          </header>
+          <form id="invite-form" data-testid="invite-form">
+            <label>Invitee username
+              <input type="text" data-testid="invite-username" required />
+            </label>
+            <button type="submit" data-testid="invite-submit">Send invite</button>
+            <p class="error" data-testid="invite-error" hidden></p>
+            <p class="info" data-testid="invite-info" hidden></p>
+          </form>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/app.js"></script>
+  </body>
 </html>
