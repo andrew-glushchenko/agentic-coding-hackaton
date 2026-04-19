@@ -172,6 +172,27 @@ explicitly deferred in plan §9._
 | US-12 | yes        | —                       | FAIL (no file-upload affordance on composer) |
 | US-27 | no         | —                       | N/A  |
 
+## 13. Regression Coverage
+
+_Fill only when `spec.md` begins with a `## Extends` header (an
+`--extend-with` run). Otherwise write `N/A — not an extension run`
+and skip the table._
+
+_For each base AC (read from the base spec §10, linked from the
+`## Extends` header), emit one row. Test ref comes from the base
+plan §11 AC→test map. "Still present" means the test file/function
+exists in the current tree. "Still passing" means `qa/report.json`
+shows the test green in this run._
+
+_Any FAIL row here forces §3 Verdict to FAIL — base-AC regression
+is non-deferrable, even if delta ACs are all green._
+
+| Base AC | Test ref (from base plan §11) | Still present? | Still passing? | Status |
+| ------- | ----------------------------- | -------------- | -------------- | ------ |
+| AC-1    | `Tests/AuthTests.swift:testRegister` | yes | yes | PASS |
+| AC-14   | `Tests/RoomTests.swift:testJoinPublic` | yes | no (assertion failed line 47) | FAIL |
+| AC-22   | `Tests/MessageTests.swift:testEditWindow` | no (deleted) | — | FAIL |
+
 ---
 
 ## Appendix A — Minimal worked example

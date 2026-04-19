@@ -143,15 +143,35 @@ sections, no missing sections, no reordering.
     Backend existence is not enough — a POST endpoint with no UI
     control to invoke it is a FAIL. Presence in a unit test without
     a UI path is also a FAIL.
+14b. **(Extension mode only) Fill §13 Regression Coverage.** This
+    step applies when `spec.md` begins with a `## Extends` header
+    (an `--extend-with` run). Otherwise write
+    `N/A — not an extension run` and skip the table.
+
+    Read the base spec (linked from the `## Extends` header) and the
+    base plan's §11 AC→test map. For each base AC, emit one row:
+    - Test ref: the exact test cited in the base plan §11 map.
+    - Still present: does that test file/function still exist in the
+      current tree? (Use Read/Grep to confirm.)
+    - Still passing: does `qa/report.json` show the test green in
+      this run? A test that was not executed counts as FAIL.
+    - Status: PASS only when the test is present AND passing; FAIL
+      otherwise with a one-line reason.
+
+    Base-AC regression is non-negotiable — adding capability is not
+    allowed to silently break existing behavior. Any FAIL row here
+    forces §3 Verdict to FAIL regardless of delta-AC status.
 15. **Fill §3 Verdict last.** Overall PASS / CONDITIONAL / FAIL with
-    a single-sentence rationale. Derive from §4–§7 and §12:
-    - Any FAIL in §4 (AC), §5 (contract), §6 (NFR), §7 (auth), or
-      §12 (UI surface) → overall FAIL, unless all FAILs have
-      explicit exit criteria and are acknowledged as CONDITIONAL.
+    a single-sentence rationale. Derive from §4–§7, §12, and §13:
+    - Any FAIL in §4 (AC), §5 (contract), §6 (NFR), §7 (auth),
+      §12 (UI surface), or §13 (regression) → overall FAIL, unless
+      all FAILs have explicit exit criteria and are acknowledged as
+      CONDITIONAL. §13 FAILs cannot be downgraded to CONDITIONAL —
+      regression is always blocking.
     - Any deferred item in plan §9 that the Reviewer agrees is
       acceptable for this run → CONDITIONAL with the deferral as an
       exit criterion.
-    - Clean across §4–§7 and §12 → PASS.
+    - Clean across §4–§7, §12, and §13 → PASS.
 
 ---
 
@@ -167,6 +187,10 @@ sections, no missing sections, no reordering.
   one row per US-N in spec §10. Backend-only USs are marked N/A,
   not omitted. If plan §3 has no frontend files, §12 is the literal
   string `N/A — no UI surface in scope`.
+- **Regression coverage.** If `spec.md` begins with `## Extends`,
+  §13 has one row per base AC. Every base AC from the linked base
+  spec §10 must appear. If `spec.md` has no `## Extends` header,
+  §13 is the literal string `N/A — not an extension run`.
 - **Every row has evidence.** No empty Evidence cells. No "see
   code" without a file:line. No "see tests" without a test name.
 - **QA consistency.** If `report.json` says tests failed, §3 Verdict
@@ -183,18 +207,21 @@ sections, no missing sections, no reordering.
 
 ## Verdict calibration
 
-- **PASS.** All of §4, §5, §6, §7, and §12 are PASS (or §12 is
-  `N/A — no UI surface in scope`). QA report shows typecheck + lint
+- **PASS.** All of §4, §5, §6, §7, §12, and §13 are PASS (or §12 is
+  `N/A — no UI surface in scope` and/or §13 is
+  `N/A — not an extension run`). QA report shows typecheck + lint
   + test all green. No blocking items in §11.
 - **CONDITIONAL.** Some rows are FAIL but the plan deferred them
   with a reason the Reviewer accepts as valid for this run (e.g.,
   NFR-N explicitly deferred to v2 and logged in plan §9 status).
   Every CONDITIONAL FAIL must have an exit criterion in §3.
+  §13 FAILs cannot be CONDITIONAL — base-AC regression is always
+  blocking, never deferrable.
 - **FAIL.** Any AC in §4 is FAIL without a deferral; any contract
   item in §5 is FAIL; any auth row in §7 is FAIL; any US in §12 is
-  FAIL without a plan §9 deferral; QA report shows red
-  typecheck/lint/test that was not attributable to a deferred
-  deviation; any rubric file was unreadable.
+  FAIL without a plan §9 deferral; any row in §13 is FAIL; QA
+  report shows red typecheck/lint/test that was not attributable
+  to a deferred deviation; any rubric file was unreadable.
 
 ---
 
@@ -210,5 +237,6 @@ sections, no missing sections, no reordering.
   the generated app, not the pipeline.
 - Commit git, write to `framework/`, or touch anything outside
   `{{run_dir}}/review.md`.
-- Emit PASS when any §4/§5/§6/§7/§12 row is FAIL without a matching
-  deferral.
+- Emit PASS when any §4/§5/§6/§7/§12/§13 row is FAIL without a
+  matching deferral (and never when §13 has any FAIL row, since
+  regression is non-deferrable).
