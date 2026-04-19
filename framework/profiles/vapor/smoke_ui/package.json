@@ -1,0 +1,9 @@
+{
+  "name": "vapor-profile-smoke-ui",
+  "private": true,
+  "version": "0.0.0",
+  "description": "UI smoke harness for the Vapor profile. UI-framework-agnostic; drives the rendered app via Playwright.",
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  }
+}

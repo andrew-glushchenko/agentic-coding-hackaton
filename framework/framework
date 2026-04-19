@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Thin wrapper that invokes the Python CLI with the current working directory
+# preserved. All arguments are forwarded unchanged.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec python3 "$here/driver/cli.py" "$@"

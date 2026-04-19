@@ -1,0 +1,10 @@
+runs/*
+!runs/.gitkeep
+
+# Playwright smoke harness — toolchain + runtime artifacts
+profiles/**/smoke_ui/node_modules/
+profiles/**/smoke_ui/.smoke_ui_*.log
+profiles/**/smoke_ui/.smoke_ui_*.json
+profiles/**/smoke_ui/test-results/
+profiles/**/smoke_ui/playwright-report/
+profiles/**/smoke_ui/var/

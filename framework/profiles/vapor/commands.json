@@ -1,0 +1,13 @@
+{
+  "build": "swift build",
+  "test": "framework/profiles/vapor/test.sh",
+  "typecheck": "swift build",
+  "lint": "swift format lint --recursive Sources Tests",
+  "format": "swift format format --in-place --recursive Sources Tests",
+  "run": "swift run App serve --hostname 0.0.0.0 --port 8080",
+  "migrate": "swift run App migrate --yes",
+  "db_up": "docker compose up -d db",
+  "db_down": "docker compose down",
+  "reset_state": "docker compose down -v --remove-orphans",
+  "smoke_ui": "framework/profiles/vapor/smoke_ui/run.sh"
+}

@@ -1,0 +1,9 @@
+# The driver has zero Python runtime dependencies — it uses only the stdlib
+# (argparse, json, pathlib, re, subprocess, dataclasses).
+#
+# External prerequisite:
+#   - `claude` CLI on PATH (the agent_runner shells out to it).
+#     Install: https://docs.claude.com/claude-code
+#     Override binary with FRAMEWORK_CLAUDE_BIN=/path/to/claude
+#
+# No pip installs needed. This file exists to document the above.
