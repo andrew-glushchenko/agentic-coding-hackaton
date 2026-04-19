@@ -42,7 +42,17 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
-    fr_path = Path(args.fr_path).resolve()
+    # Positional fr_path is required unless --extend-with is given, in
+    # which case --extend-with itself carries the delta FR and the
+    # positional may be omitted (we'll substitute it below).
+    if args.fr_path is None and not args.extend_with:
+        print(
+            "error: FR path is required (or pass --extend-with <delta-fr.md>)",
+            file=sys.stderr,
+        )
+        return 1
+    fr_source = args.fr_path or args.extend_with
+    fr_path = Path(fr_source).resolve()
     if not fr_path.is_file():
         print(f"error: FR not found: {fr_path}", file=sys.stderr)
         return 1
@@ -103,24 +113,16 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 1
-        if resume_from is not None:
+        if resume_from is None:
             print(
-                "error: --extend-with and --resume-from are mutually exclusive; "
-                "--extend-with carries the base run dir and re-runs Analyst + Architect",
+                "error: --extend-with requires --resume-from <base-run-dir>",
                 file=sys.stderr,
             )
             return 1
         extend_with = Path(args.extend_with).resolve()
-        if not extend_with.is_dir():
-            print(f"error: --extend-with not a directory: {extend_with}", file=sys.stderr)
+        if not extend_with.is_file():
+            print(f"error: --extend-with not a file: {extend_with}", file=sys.stderr)
             return 1
-        for needed in ("spec.md", "plan.md"):
-            if not (extend_with / needed).is_file():
-                print(
-                    f"error: --extend-with base run missing {needed}: {extend_with / needed}",
-                    file=sys.stderr,
-                )
-                return 1
 
     run_name = args.run_name or _default_run_name(fr_path)
     run_dir = framework_root / "runs" / run_name
@@ -196,7 +198,15 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command")
 
     run_p = sub.add_parser("run", help="Run the full pipeline on an FR")
-    run_p.add_argument("fr_path", help="Path to the functional requirement (Markdown)")
+    run_p.add_argument(
+        "fr_path",
+        nargs="?",
+        help=(
+            "Path to the functional requirement (Markdown). Required "
+            "unless --extend-with is given (in which case --extend-with "
+            "is the FR)."
+        ),
+    )
     run_p.add_argument(
         "--profile",
         required=True,
@@ -235,11 +245,11 @@ def _build_parser() -> argparse.ArgumentParser:
     run_p.add_argument(
         "--extend-with",
         help=(
-            "Path to a previous run dir whose spec + plan this run extends. "
-            "The positional FR is the delta FR (new capability). Analyst + "
-            "Architect re-run in extension mode and produce delta-only "
-            "artifacts with `## Extends` provenance. Mutually exclusive "
-            "with --resume-from and --close-blockers."
+            "Path to a delta FR (Markdown) that adds new capability on "
+            "top of an already-green base run. Requires --resume-from "
+            "<base-run-dir>. Analyst + Architect re-run in extension "
+            "mode and produce delta-only artifacts with `## Extends` "
+            "provenance. Mutually exclusive with --close-blockers."
         ),
     )
     return parser

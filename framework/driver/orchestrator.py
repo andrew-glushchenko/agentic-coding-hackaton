@@ -178,12 +178,12 @@ class RunContext:
     # vision. Incompatible with `resume_from` (wireframes only affect
     # the Analyst phase, which is skipped on resume).
     wireframes_dir: Path | None = None
-    # Optional: path to the base run directory this run extends. Presence
+    # Optional: path to a delta FR for `--extend-with` mode. Presence
     # switches the run to extension mode: Analyst + Architect re-run
     # with the base spec/plan attached as read-only context, and produce
-    # delta-only artifacts with `## Extends` provenance headers. The
-    # positional `fr_path` in extension mode is the delta FR. Mutually
-    # exclusive with `resume_from` and `close_blockers`.
+    # delta-only artifacts with `## Extends` provenance headers. The base
+    # run dir comes from `resume_from` (required when this is set).
+    # Mutually exclusive with `close_blockers`.
     extend_with: Path | None = None
     # Runtime-only guard against cascading review-driven retries when
     # `FRAMEWORK_ENFORCE_REVIEWER=on`. Flipped true after the first
@@ -196,8 +196,11 @@ class RunContext:
 
     @property
     def base_run_dir(self) -> Path | None:
-        """The base run being extended. Populated only in extension mode."""
-        return self.extend_with
+        """The base run being extended. Aliases `resume_from` — in
+        extension mode the base run carries the spec/plan we extend."""
+        if not self.extension_mode:
+            return None
+        return self.resume_from
 
 
 # --------------------------------------------------------------------------- #
