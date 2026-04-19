@@ -50,6 +50,13 @@ from gate import GateOutcome, prompt_gate
 from qa import render_failure_summary, run_qa
 from render import render_file
 from review_verdict import extract_blockers, parse_verdict
+from spec_resolver import (
+    SpecResolutionError,
+    base_ids,
+    base_plan_ids,
+    compute_spec_hash,
+    resolve,
+)
 
 MAX_QA_RETRIES = 3
 
@@ -171,10 +178,26 @@ class RunContext:
     # vision. Incompatible with `resume_from` (wireframes only affect
     # the Analyst phase, which is skipped on resume).
     wireframes_dir: Path | None = None
+    # Optional: path to the base run directory this run extends. Presence
+    # switches the run to extension mode: Analyst + Architect re-run
+    # with the base spec/plan attached as read-only context, and produce
+    # delta-only artifacts with `## Extends` provenance headers. The
+    # positional `fr_path` in extension mode is the delta FR. Mutually
+    # exclusive with `resume_from` and `close_blockers`.
+    extend_with: Path | None = None
     # Runtime-only guard against cascading review-driven retries when
     # `FRAMEWORK_ENFORCE_REVIEWER=on`. Flipped true after the first
     # auto-retry; never re-read from disk on resume.
     review_retry_used: bool = False
+
+    @property
+    def extension_mode(self) -> bool:
+        return self.extend_with is not None
+
+    @property
+    def base_run_dir(self) -> Path | None:
+        """The base run being extended. Populated only in extension mode."""
+        return self.extend_with
 
 
 # --------------------------------------------------------------------------- #
@@ -212,6 +235,7 @@ def phase_analyst(ctx: RunContext, human_delta: str = "") -> Path:
         "has_wireframes": bool(wireframe_paths),
         "wireframe_list": "\n".join(f"- `{p}`" for p in wireframe_paths),
     }
+    context.update(_analyst_extension_context(ctx))
     user_prompt = render_file(template_path, context)
 
     label = "analyst" + (" (rerun)" if is_rerun else "")
@@ -271,6 +295,7 @@ def phase_architect(
         "spec_path": str(spec_path),
         "profile": ctx.profile,
     }
+    context.update(_architect_extension_context(ctx))
     user_prompt = render_file(template_path, context)
 
     if is_qa_retry:
@@ -347,6 +372,7 @@ def phase_implementer(
         "plan_path": str(stripped_plan_path),
         "profile": ctx.profile,
     }
+    context.update(_implementer_extension_context(ctx))
     user_prompt = render_file(template_path, context)
 
     tags: list[str] = []
@@ -507,8 +533,20 @@ def run(ctx: RunContext) -> None:
     directory and treated as pre-approved; neither phase re-runs and
     neither gate prompts. This is the fast path for iterating on the
     Implementer → QA → Reviewer loop without re-approving earlier work.
+
+    If `ctx.extension_mode` is set (via `--extend-with`), the Analyst
+    and Architect re-run with the base spec/plan injected as read-only
+    context and produce delta-only artifacts. `spec_resolved.md` and
+    `plan_resolved.md` are written after each phase so the human gate
+    sees the full picture; downstream phases read the delta files so
+    the `## Extends` header drives §13 regression checks.
     """
-    if ctx.resume_from is not None:
+    if ctx.extension_mode:
+        result = _run_extension_phases(ctx)
+        if result is None:
+            return
+        spec_path, plan_path = result
+    elif ctx.resume_from is not None:
         spec_path, plan_path = _resume_artifacts(ctx)
     else:
         spec_path = _loop_phase_with_gate(
@@ -647,11 +685,17 @@ def _loop_phase_with_gate(
     ctx: RunContext,
     label: str,
     produce,  # callable(delta: str) -> Path
+    gate_artifact=None,  # callable(artifact: Path) -> Path; defaults to identity
 ):
+    """Run `produce` then gate. `gate_artifact`, if given, maps the
+    produced path to the one shown at the gate (used in extension mode
+    to show `spec_resolved.md` while the Analyst/Architect actually
+    wrote the delta `spec.md` / `plan.md`)."""
     delta = ""
     while True:
         artifact = produce(delta)
-        outcome = gate(ctx, artifact, label)
+        shown = gate_artifact(artifact) if gate_artifact is not None else artifact
+        outcome = gate(ctx, shown, label)
         if outcome.verdict == "approve":
             return artifact
         if outcome.verdict == "abort":
@@ -661,6 +705,132 @@ def _loop_phase_with_gate(
             delta = outcome.delta
             continue
         raise AssertionError(f"unexpected gate verdict: {outcome.verdict}")
+
+
+def _run_extension_phases(ctx: RunContext) -> tuple[Path, Path] | None:
+    """Run Analyst + Architect in extension mode. Returns
+    (delta_spec_path, delta_plan_path) for the Implementer/QA/Reviewer
+    loop, or None on gate abort.
+
+    The base spec/plan are validated up front; `## Extends` headers in
+    base artifacts are refused (v1 — no chain extensions). Resolved
+    artifacts (`spec_resolved.md`, `plan_resolved.md`) are written
+    after each phase for human gate review.
+    """
+    base_dir = ctx.base_run_dir
+    assert base_dir is not None
+    base_spec = base_dir / "spec.md"
+    base_plan = base_dir / "plan.md"
+    for p in (base_spec, base_plan):
+        if not p.is_file():
+            raise RuntimeError(f"extension mode: base artifact missing: {p}")
+    if _has_extends_header(base_spec):
+        raise RuntimeError(
+            f"extension mode: base spec {base_spec} is itself an extension. "
+            "v1 supports single-hop extensions only."
+        )
+
+    spec_path = _loop_phase_with_gate(
+        ctx=ctx,
+        label="spec",
+        produce=lambda delta: phase_analyst(ctx, human_delta=delta),
+        gate_artifact=lambda p: _write_resolved(ctx, p, "spec"),
+    )
+    if spec_path is None:
+        return None
+
+    resolved_spec_path = ctx.run_dir / "spec_resolved.md"
+    plan_path = _loop_phase_with_gate(
+        ctx=ctx,
+        label="plan",
+        produce=lambda delta: phase_architect(
+            ctx, resolved_spec_path, human_delta=delta
+        ),
+        gate_artifact=lambda p: _write_resolved(ctx, p, "plan"),
+    )
+    if plan_path is None:
+        return None
+
+    return spec_path, plan_path
+
+
+def _write_resolved(ctx: RunContext, artifact_path: Path, kind: str) -> Path:
+    """Resolve `artifact_path` (delta with ## Extends header) against its
+    base and write `<kind>_resolved.md` into the run dir. Returns the
+    resolved path. Used both for gate preview and as `spec_path` for the
+    Architect (which needs the full spec to plan against).
+    """
+    assert kind in ("spec", "plan")
+    try:
+        resolved_text = resolve(artifact_path)
+    except SpecResolutionError as exc:
+        raise RuntimeError(
+            f"could not resolve {kind} {artifact_path}: {exc}"
+        ) from exc
+    out = ctx.run_dir / f"{kind}_resolved.md"
+    out.write_text(resolved_text, encoding="utf-8")
+    return out
+
+
+def _has_extends_header(path: Path) -> bool:
+    try:
+        head = path.read_text(encoding="utf-8")[:400]
+    except OSError:
+        return False
+    return bool(re.match(r"\A\s*##\s+Extends\b", head, re.IGNORECASE))
+
+
+def _analyst_extension_context(ctx: RunContext) -> dict:
+    """Extension-mode template vars for the Analyst's user prompt.
+    Empty dict in non-extension runs — `{{#if extension_mode}}` blocks
+    evaluate false."""
+    if not ctx.extension_mode:
+        return {"extension_mode": False}
+    base_spec = ctx.base_run_dir / "spec.md"  # type: ignore[union-attr]
+    ids = base_ids(base_spec)
+    return {
+        "extension_mode": True,
+        "base_run_dir": str(ctx.base_run_dir),
+        "base_spec_hash": compute_spec_hash(base_spec),
+        "base_spec_content": base_spec.read_text(encoding="utf-8"),
+        "base_max_fr": ids["fr"],
+        "base_max_ac": ids["ac"],
+        "base_max_us": ids["us"],
+        "base_max_ep": ids["ep"],
+    }
+
+
+def _architect_extension_context(ctx: RunContext) -> dict:
+    if not ctx.extension_mode:
+        return {"extension_mode": False}
+    base_plan = ctx.base_run_dir / "plan.md"  # type: ignore[union-attr]
+    ids = base_plan_ids(base_plan)
+    base_spec = ctx.base_run_dir / "spec.md"  # type: ignore[union-attr]
+    spec_ids = base_ids(base_spec)
+    return {
+        "extension_mode": True,
+        "base_run_dir": str(ctx.base_run_dir),
+        "base_plan_hash": compute_spec_hash(base_plan),
+        "base_plan_content": base_plan.read_text(encoding="utf-8"),
+        "base_max_task": ids["task"],
+        "base_max_mig": ids["mig"],
+        "base_max_dep": ids["dep"],
+        "base_max_env": ids["env"],
+        "base_max_risk": ids["risk"],
+        "base_max_ac": spec_ids["ac"],
+    }
+
+
+def _implementer_extension_context(ctx: RunContext) -> dict:
+    if not ctx.extension_mode:
+        return {"extension_mode": False}
+    base_spec = ctx.base_run_dir / "spec.md"  # type: ignore[union-attr]
+    ids = base_ids(base_spec)
+    return {
+        "extension_mode": True,
+        "base_run_dir": str(ctx.base_run_dir),
+        "base_max_ac": ids["ac"],
+    }
 
 
 def _qa_passed(report_path: Path) -> bool:

@@ -55,6 +55,15 @@ _ID_PATTERNS = {
     "ep": re.compile(r"\bEP-(\d+)\b"),
 }
 
+# ID extractors for `base_plan_ids` — disjoint set from spec IDs.
+_PLAN_ID_PATTERNS = {
+    "task": re.compile(r"\bTASK-(\d+)\b"),
+    "mig": re.compile(r"\bMIG-(\d+)\b"),
+    "dep": re.compile(r"\bDEP-(\d+)\b"),
+    "env": re.compile(r"\bENV-(\d+)\b"),
+    "risk": re.compile(r"\bRISK-(\d+)\b"),
+}
+
 
 @dataclass(frozen=True)
 class ExtendsHeader:
@@ -167,6 +176,26 @@ def base_ids(spec_path: Path) -> dict[str, int]:
         return zeros
     result: dict[str, int] = {}
     for kind, pattern in _ID_PATTERNS.items():
+        hits = pattern.findall(text)
+        result[kind] = max((int(n) for n in hits), default=0)
+    return result
+
+
+def base_plan_ids(plan_path: Path) -> dict[str, int]:
+    """Return the highest TASK / MIG / DEP / ENV / RISK IDs in the plan text.
+
+    Same contract as `base_ids` but for plan-specific ID families.
+    Missing/unreadable file returns zeros for every category.
+    """
+    zeros = {k: 0 for k in _PLAN_ID_PATTERNS}
+    if not plan_path.exists():
+        return zeros
+    try:
+        text = plan_path.read_text(encoding="utf-8")
+    except OSError:
+        return zeros
+    result: dict[str, int] = {}
+    for kind, pattern in _PLAN_ID_PATTERNS.items():
         hits = pattern.findall(text)
         result[kind] = max((int(n) for n in hits), default=0)
     return result

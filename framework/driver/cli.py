@@ -95,6 +95,33 @@ def _cmd_run(args: argparse.Namespace) -> int:
                     )
                     return 1
 
+    extend_with: Path | None = None
+    if args.extend_with:
+        if close_blockers is not None:
+            print(
+                "error: --extend-with and --close-blockers are mutually exclusive",
+                file=sys.stderr,
+            )
+            return 1
+        if resume_from is not None:
+            print(
+                "error: --extend-with and --resume-from are mutually exclusive; "
+                "--extend-with carries the base run dir and re-runs Analyst + Architect",
+                file=sys.stderr,
+            )
+            return 1
+        extend_with = Path(args.extend_with).resolve()
+        if not extend_with.is_dir():
+            print(f"error: --extend-with not a directory: {extend_with}", file=sys.stderr)
+            return 1
+        for needed in ("spec.md", "plan.md"):
+            if not (extend_with / needed).is_file():
+                print(
+                    f"error: --extend-with base run missing {needed}: {extend_with / needed}",
+                    file=sys.stderr,
+                )
+                return 1
+
     run_name = args.run_name or _default_run_name(fr_path)
     run_dir = framework_root / "runs" / run_name
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -113,6 +140,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         resume_from=resume_from,
         close_blockers=close_blockers,
         wireframes_dir=wireframes_dir,
+        extend_with=extend_with,
     )
 
     print(f"  run:     {run_name}")
@@ -125,6 +153,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(f"  close:   {close_blockers}")
     if wireframes_dir:
         print(f"  wframes: {wireframes_dir}")
+    if extend_with:
+        print(f"  extend:  {extend_with}")
     print()
 
     try:
@@ -200,6 +230,16 @@ def _build_parser() -> argparse.ArgumentParser:
             "Analyst folds UI behaviors into FRs/ACs. On --resume-from, "
             "the Implementer treats it as a UI-refresh pass against "
             "the already-green backend."
+        ),
+    )
+    run_p.add_argument(
+        "--extend-with",
+        help=(
+            "Path to a previous run dir whose spec + plan this run extends. "
+            "The positional FR is the delta FR (new capability). Analyst + "
+            "Architect re-run in extension mode and produce delta-only "
+            "artifacts with `## Extends` provenance. Mutually exclusive "
+            "with --resume-from and --close-blockers."
         ),
     )
     return parser
