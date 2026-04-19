@@ -57,6 +57,23 @@ Constraints:
 Do not start over from TASK-1; do not touch backend files. Read the
 wireframes, then edit the UI files.
 {{/if}}
+{{#if extension_mode}}
+## Extension context
+
+This is an `--extend-with` run. Re-read the **Extension mode** section
+of your system prompt before writing any code. The working tree
+already contains a green app satisfying the base ACs.
+
+- Base run: `{{base_run_dir}}`
+- Highest base AC number: AC-{{base_max_ac}}
+- Plan §3b "Touched files" is your allow-list for editing existing
+  base files. Any base file not listed there is off-limits. New files
+  (plan §3 rows numbered above the base max) are unconstrained.
+
+After each new TASK-N from the delta plan, run typecheck and test —
+every base-AC test must still pass. A base-test regression is a
+blocker for the Reviewer's §13 Regression Coverage check.
+{{/if}}
 {{#if is_review_retry}}
 ## Review-retry context (closing Reviewer blockers)
 

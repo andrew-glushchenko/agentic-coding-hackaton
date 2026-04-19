@@ -55,6 +55,32 @@ Read and conform exactly to:
 framework/templates/plan_schema.md
 ```
 
+{{#if extension_mode}}
+## Extension context
+
+This is an `--extend-with` run. Re-read the **Extension mode** section
+of your system prompt before writing. You are producing a delta-only
+plan. DO NOT paste the base plan into your output.
+
+- Base run dir: `{{base_run_dir}}`
+- Base plan hash (for the `## Extends` header): `sha256:{{base_plan_hash}}`
+- Highest existing IDs in the base plan (number above these):
+  - TASK: {{base_max_task}}
+  - MIG: {{base_max_mig}}
+  - DEP: {{base_max_dep}}
+  - ENV: {{base_max_env}}
+  - RISK: {{base_max_risk}}
+
+Base plan (read-only reference — do not duplicate into output):
+
+```
+{{base_plan_content}}
+```
+
+The spec path below points at the **resolved** extension spec (base +
+delta already concatenated). Base ACs are already green; your plan
+must add the delta without touching base plan entries.
+{{/if}}
 ## Spec (immutable input)
 
 The approved spec from the Analyst is at:

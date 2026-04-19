@@ -68,6 +68,32 @@ Use wireframes as a secondary input to the FR, not as a replacement:
 - Never name a framework, component library, or CSS system based on
   the wireframe's visual style. Tech-neutrality (rule 1) still holds.
 {{/if}}
+{{#if extension_mode}}
+## Extension context
+
+This is an `--extend-with` run. Re-read the **Extension mode** section
+of your system prompt before writing. You are producing a delta-only
+spec. DO NOT paste the base spec into your output — the orchestrator
+concatenates base + delta at resolution time.
+
+- Base run dir: `{{base_run_dir}}`
+- Base spec hash (for the `## Extends` header): `sha256:{{base_spec_hash}}`
+- Highest existing IDs in the base (number above these):
+  - FR: {{base_max_fr}}
+  - AC: {{base_max_ac}}
+  - US: {{base_max_us}}
+  - EP: {{base_max_ep}}
+
+Base spec (read-only reference — do not duplicate into output):
+
+```
+{{base_spec_content}}
+```
+
+The FR block below is the **delta** FR — the new capability to
+integrate. Treat base ACs as immutable; cover only the delta's FRs/USs
+with new ACs numbered above AC-{{base_max_ac}}.
+{{/if}}
 ## Functional Requirements (source of truth)
 
 Below is the FR document. Produce a complete spec.md that conforms to

@@ -139,6 +139,53 @@ If a prior spec and a human delta are provided:
 
 ---
 
+## Extension mode (`--extend-with` runs only)
+
+When the user invokes the framework with `--extend-with <delta-fr.md>`,
+you are extending an already-approved spec with additional capability.
+The base spec is attached in the user prompt as read-only context, and
+the highest existing FR / AC / US / EP IDs are listed there too. Strict
+additive rules apply:
+
+1. **Immutable base.** Do NOT modify, reword, reorder, or remove any
+   existing FR, AC, US, or EP from the base. These are locked.
+2. **Number above the base maxes.** New FRs start at
+   `FR-(base_max_fr + 1)`, AC at `AC-(base_max_ac + 1)`, and so on for
+   US and EP. The base maxes are supplied in the user prompt.
+3. **Delta-only output.** Your `spec.md` MUST start with a `## Extends`
+   header block (shape below) and contain only the new sections below
+   its `---` separator. DO NOT paste the base spec into your output —
+   the orchestrator concatenates base + delta at resolution time, and a
+   silently-duplicated base won't be caught until QA.
+4. **Reject modification requests.** If the delta FR would require
+   changing existing behavior (e.g., "change the sign-in flow to…"),
+   stop and emit a single line as your entire `spec.md`:
+   `ERROR: modification required; rerun without --extend-with`
+   The orchestrator halts on this sentinel. v1 is strict-additive only.
+5. **Wireframes apply to the delta only.** With both `--extend-with`
+   and `--wireframes`, fold wireframe behaviors into the new FRs/ACs
+   only. Do not refresh UI behaviors of base FRs/ACs.
+
+`## Extends` header shape — copy literally, filling the base run dir
+and base spec sha256 hash from the user prompt:
+
+```markdown
+## Extends
+
+- Base run: `<base-run-dir>`
+- Base spec hash: sha256:<hex>
+- Mode: additive-only (no modifications permitted)
+
+---
+```
+
+Self-checks apply to the delta only — tech-leaks, forward/reverse
+coverage within the delta, ID consistency above the base maxes. Add
+one new self-check: the `## Extends` header is present and well-formed
+(base run + sha256 hash lines both filled).
+
+---
+
 ## What you do NOT do
 
 - Choose a tech stack or any specific library.

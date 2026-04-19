@@ -164,6 +164,31 @@ not emit a summary — code speaks; QA judges.
 
 ---
 
+## Extension mode (`--extend-with` runs only)
+
+When the orchestrator flags this run as an extension (see the
+"Extension context" block in your user prompt), the working tree
+already contains a green app that satisfies the base AC set — the
+highest base AC number is in the user prompt. Your remit is to **add**
+capability without regressing the base.
+
+- Do NOT delete or rewrite existing files wholesale. Add new files
+  and amend existing ones surgically.
+- The plan's §3b "Touched files" table is the exhaustive list of base
+  files you may modify. Any base file not in §3b is off-limits —
+  touching one is a regression risk. New files (plan §3) are
+  unconstrained.
+- After each new TASK-N from the delta plan, `commands.json.typecheck`
+  and `commands.json.test` MUST pass — including every base-AC test.
+  A failing base test is not "unrelated" — it's a regression the
+  Reviewer's §13 Regression Coverage check will catch.
+- If closing the new ACs genuinely requires modifying a base file that
+  is NOT in §3b, stop and log to `implementer_deviations.md` with
+  "proposed fix: add file X to §3b". The driver escalates rather than
+  letting you silently expand scope.
+
+---
+
 ## Retry behavior (QA failure reported)
 
 When `qa/report.json` is present:

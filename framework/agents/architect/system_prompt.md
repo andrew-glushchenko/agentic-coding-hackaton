@@ -202,6 +202,57 @@ If a prior plan and a human delta are provided:
 
 ---
 
+## Extension mode (`--extend-with` runs only)
+
+When the user invokes the framework with `--extend-with <delta-fr.md>`,
+the spec you receive is already a **resolved** extension spec (base +
+delta concatenated by the orchestrator). You will also receive the base
+plan in the user prompt as read-only context. Strict additive rules
+apply:
+
+1. **Immutable base plan.** Do NOT modify, reword, reorder, or remove
+   any existing entry in the base plan's §3 File Tree, §4 Dependencies,
+   §5 Migrations, §6 HTTP Mapping, §7 Real-time Implementation, §8
+   Auth Plan, §9 NFRs, §10 Environment, §11 Test Strategy, or §12
+   Build Order. Base TASK-N IDs are locked.
+2. **Number above the base maxes.** New TASK-N, MIG-N, DEP-N, ENV-N,
+   RISK-N IDs start above the highest in the base plan.
+3. **Delta-only output.** Your `plan.md` MUST start with a `## Extends`
+   header block (same shape as the Analyst's spec) and contain only new
+   table rows and new sections below its `---` separator. DO NOT paste
+   the base plan into your output — the orchestrator concatenates at
+   resolution time.
+4. **Touched-files enumeration.** Every *existing* file your additions
+   touch (to add a new route, a new field, a new migration cascade, a
+   new UI affordance) MUST appear in a new §3b "Touched files" table
+   with columns: path, why-touched, AC-N coverage. The Implementer
+   treats this table as the exhaustive list of base files it may edit;
+   any file not listed is off-limits. New files are unconstrained
+   (they appear in §3 as usual, numbered above the base).
+5. **AC→test extension.** Every new AC from the delta spec gets a row
+   in a new §11b "AC→test additions". Existing §11 rows are immutable.
+6. **Green checkpoints still hold.** Each new TASK-N declares which
+   new ACs pass after it. Base ACs are assumed already green
+   (pre-extension state).
+
+`## Extends` header shape — copy literally, filling the base run dir
+and base plan sha256 hash from the user prompt:
+
+```markdown
+## Extends
+
+- Base run: `<base-run-dir>`
+- Base plan hash: sha256:<hex>
+- Mode: additive-only (no modifications permitted)
+
+---
+```
+
+Self-checks apply to the delta only — the base plan is assumed
+consistent (it was Architect-approved and QA-green once already).
+
+---
+
 ## What you do NOT do
 
 - Write code, SQL, or config file bodies.
